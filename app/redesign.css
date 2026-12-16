@@ -516,13 +516,13 @@ html[data-text-size='lg'] .india-theme{zoom:1.12}
 
 @media(max-width:680px){
   .india-theme .civic-hero h1{font-size:28px}
-  .india-theme .concept-band span{display:none}
+  .india-theme .concept-band span{display:block;flex:1 0 100%;color:#3f3122;font-size:13px;line-height:1.45}
   .india-theme .portal-guidelines li{display:block;padding:4px 0}
   .india-theme .portal-guidelines li b,.india-theme .portal-guidelines li span{font-size:13px;line-height:1.35}
   .india-theme .portal-guidelines li span{margin-left:.35em}
   .india-theme .guidelines-check{padding:10px 12px}
   .india-theme .guidelines-check b{font-size:13px}
-  .india-theme .guidelines-check small{display:none}
+  .india-theme .guidelines-check small{display:block;font-size:12px;line-height:1.4}
   .file-strip{padding:10px 16px}
   .file-strip p{font-size:14px}
   .india-theme .fast-progress{height:48px}
@@ -622,4 +622,16 @@ html[data-text-size='lg'] .india-theme{zoom:1.12}
   .india-theme,.india-theme main,.tool-surface,.fast-workflow,.fast-body,.dashboard-surface{background:#fff!important;box-shadow:none!important}
   .fast-workflow,.tool-surface{width:100%;margin:0;border:0}
   .paper-keep,.deadline-card,.registration-card{break-inside:avoid}
+}
+
+/* Phone reading: keep the unofficial label, and keep small text at AA contrast. */
+.home-trust span{color:#3e5160;font-size:12px;letter-spacing:.04em}
+.portal-start-card>small{color:#3e5160;font-size:12px;letter-spacing:.02em;text-transform:none}
+.india-theme .button-primary:disabled{background:#e4ddd0;color:#2c2824}
+.example-prompts>button{min-height:44px}
+.gov-menu-toggle{min-height:44px}
+.india-theme .concept-band nav a,.india-theme .concept-band .text-tools button,.india-theme .concept-band nav button{min-height:44px}
+@media(max-width:480px){
+  .home-trust span{font-size:12px}
+  .portal-home-message h1{font-size:40px;line-height:1.05}
 }

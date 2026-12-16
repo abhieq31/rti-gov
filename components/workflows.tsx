@@ -1,21 +1,17 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { appealDecisionDue, daysRemaining, DEMO_APPEAL_ID, DEMO_EMAIL, DEMO_PAYMENT_ID, DEMO_REQUEST_ID, DEMO_SECURITY, demoTimeline, parseDue, statutoryDue, suggestAuthorityCode } from '@/lib/rti';
 import { authorities, centralAuthorities, centralMinistries, demoRequests, disclosures, faqs } from './portal-data';
 
-const DEMO_EMAIL = 'aarav.demo@example.in';
-const DEMO_DUE = '21 September 2026';
-const DEMO_SECURITY = 'RTI26';
-const DEMO_PAYMENT_ID = 'RTIDEMO240822118';
-const DEMO_REQUEST_ID = 'RTI/MORLY/2026/804271';
-const DEMO_APPEAL_ID = 'RTI/MORLY/A/2026/804271';
+const sampleClock = demoTimeline();
 const demoAppeal: StatusRecord = {
   id: DEMO_APPEAL_ID,
   subject: 'First appeal: Inspection report for Anand Vihar railway station',
   authority: 'Railway Board',
   status: 'Appeal registered',
-  due: '12 Oct 2026',
-  filed: '28 Aug 2026',
+  due: sampleClock.primaryAppealDue,
+  filed: sampleClock.primaryAppealFiled,
   kind: 'Appeal',
   email: DEMO_EMAIL,
 };
@@ -43,54 +39,6 @@ function removeStored(key: string) {
   } catch {
     // Nothing to remove when browser storage is unavailable.
   }
-}
-
-const monthIndex: Record<string, number> = {
-  jan: 0, january: 0, feb: 1, february: 1, mar: 2, march: 2, apr: 3, april: 3,
-  may: 4, jun: 5, june: 5, jul: 6, july: 6, aug: 7, august: 7, sep: 8, sept: 8, september: 8,
-  oct: 9, october: 9, nov: 10, november: 10, dec: 11, december: 11,
-};
-
-function parseDue(value: string): number {
-  const cleaned = value.replace(/^Closed\s+/i, '').trim();
-  const match = cleaned.match(/^(\d{1,2})\s+([A-Za-z]+)\.?\,?\s+(\d{4})$/);
-  if (match) {
-    const month = monthIndex[match[2].toLowerCase()];
-    if (month != null) return new Date(Number(match[3]), month, Number(match[1])).setHours(0, 0, 0, 0);
-  }
-  const native = Date.parse(cleaned);
-  return Number.isNaN(native) ? Number.NaN : native;
-}
-
-export function CitizenStart() {
-  const [need, setNeed] = useState('');
-  const [attempted, setAttempted] = useState(false);
-  const examples = [
-    'Road repair estimate near my home',
-    'Inspection report for my railway station',
-    'Status and file noting of my pension case',
-  ];
-  return (
-    <form className="citizen-start" action="/request" onSubmit={(event) => { if (need.trim().length < 12) { event.preventDefault(); setAttempted(true); } }}>
-      <label htmlFor="citizen-need">What information do you want?</label>
-      <textarea
-        aria-describedby={attempted ? 'citizen-need-error' : undefined}
-        aria-invalid={attempted && need.trim().length < 12}
-        id="citizen-need"
-        name="need"
-        value={need}
-        onChange={(event) => { setNeed(event.target.value); if (event.target.value.trim().length >= 12) setAttempted(false); }}
-        placeholder="For example: Give me the inspection reports for the road repaired outside my home last year."
-        rows={3}
-      />
-      {attempted && need.trim().length < 12 && <p className="citizen-start-error" id="citizen-need-error" role="alert">Describe the record in at least 12 characters.</p>}
-      <div className="citizen-start-actions">
-        <span><i aria-hidden="true">✓</i> No reason. No Aadhaar. Plain language is enough.</span>
-        <button type="submit">Start my request <b>→</b></button>
-      </div>
-      <div className="example-prompts"><span>Try an example</span>{examples.map((example) => <button key={example} type="button" onClick={() => { setNeed(example); setAttempted(false); }}>{example}</button>)}</div>
-    </form>
-  );
 }
 
 export function SearchRecords() {
@@ -215,16 +163,8 @@ function findAuthority(code: string) {
 }
 
 function suggestAuthority(request: string) {
-  const text = request.toLowerCase();
-  if (/rail|station|train|platform/.test(text)) return findAuthority('MORLY');
-  if (/epf|epfo|provident|pension/.test(text)) return findAuthority('EPFO');
-  if (/national highway|nh-|nhai/.test(text)) return findAuthority('NHAI');
-  if (/service rule|government employee|rti polic|dopt/.test(text)) return findAuthority('DOPT');
-  if (/post office|speed post|postal/.test(text)) return findAuthority('DOP');
-  if (/income tax|pan|cbdt/.test(text)) return findAuthority('CBDT');
-  if (/hospital|health|vaccine/.test(text)) return findAuthority('MOHFW');
-  if (/pmay|housing|urban/.test(text)) return findAuthority('MOHUA');
-  return undefined;
+  const code = suggestAuthorityCode(request);
+  return code ? findAuthority(code) : undefined;
 }
 
 function PortalGuidelines({ kind, accepted, onAccepted }: { kind: 'request' | 'appeal'; accepted: boolean; onAccepted: (value: boolean) => void }) {
@@ -366,12 +306,7 @@ export function RequestWorkflow({ initialAuthority = '', initialRequest = '' }: 
     scrollStepIntoView(target instanceof HTMLElement ? target : root);
   }, [step]);
 
-  const dueDate = useMemo(() => {
-    if (!submittedAt) return null;
-    const due = new Date(submittedAt);
-    due.setDate(due.getDate() + (draft.urgent ? 2 : 30));
-    return due;
-  }, [submittedAt, draft.urgent]);
+  const dueDate = useMemo(() => (submittedAt ? statutoryDue(submittedAt, draft.urgent) : null), [submittedAt, draft.urgent]);
 
   const formatDate = (date: Date) => new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }).format(date);
   const submit = () => {
@@ -379,17 +314,19 @@ export function RequestWorkflow({ initialAuthority = '', initialRequest = '' }: 
     const now = new Date();
     const canonicalDemo = selectedAuthority.code === 'MORLY' && draft.email.trim().toLowerCase() === DEMO_EMAIL && draft.name.trim() === 'Aarav Sharma';
     const id = canonicalDemo ? DEMO_REQUEST_ID : `RTI-DEMO/${selectedAuthority.code}/${now.getFullYear()}/${String(now.getTime()).slice(-6)}`;
-    const due = new Date(now); due.setDate(due.getDate() + (draft.urgent ? 2 : 30));
+    const due = statutoryDue(now, draft.urgent);
+    const paymentId = bplExempt ? 'BPL' : canonicalDemo ? DEMO_PAYMENT_ID : `RTIDEMO${String(now.getTime()).slice(-9)}`;
+    const subject = draft.request.trim().replace(/\s+/g, ' ');
     const saved = {
       ...demoRequests[0],
       id,
-      subject: draft.request.slice(0, 70),
+      subject: subject.length > 220 ? `${subject.slice(0, 217).replace(/\s+\S*$/, '')}…` : subject,
       authority: selectedAuthority.name,
       email: draft.email,
       status: 'Registered',
       due: formatDate(due),
       filed: formatDate(now),
-      paymentId: bplExempt ? 'BPL' : DEMO_PAYMENT_ID,
+      paymentId,
     };
     storeValue('rti-gov-demo-request', saved);
     removeStored('rti-gov-demo-draft');
@@ -435,7 +372,7 @@ export function RequestWorkflow({ initialAuthority = '', initialRequest = '' }: 
               <label><span>Name *</span><input autoComplete="name" value={draft.name} onChange={(event) => update('name', event.target.value)}/></label>
               <label><span>Email ID *</span><input autoComplete="email" type="email" value={draft.email} onChange={(event) => update('email', event.target.value)}/></label>
               <label><span>Mobile number</span><input autoComplete="tel" inputMode="numeric" maxLength={10} value={draft.mobile} onChange={(event) => update('mobile', event.target.value.replace(/\D/g, ''))} placeholder="10-digit mobile for SMS alerts"/></label>
-              <label className="wide"><span>Gender</span><div className="choice-row" role="radiogroup">{(['Male', 'Female', 'Third Gender'] as const).map((item) => <label key={item}><input checked={draft.gender === item} name="gender" onChange={() => update('gender', item)} type="radio"/>{item}</label>)}</div></label>
+              <label className="wide"><span>Gender</span><div aria-label="Gender" className="choice-row" role="radiogroup">{(['Male', 'Female', 'Third Gender'] as const).map((item) => <label key={item}><input checked={draft.gender === item} name="gender" onChange={() => update('gender', item)} type="radio"/>{item}</label>)}</div></label>
               <label className="wide"><span>Address *</span><textarea autoComplete="street-address" value={draft.address} onChange={(event) => update('address', event.target.value)} placeholder="House, street, city"/></label>
               <label><span>PIN code</span><input inputMode="numeric" maxLength={6} value={draft.pin} onChange={(event) => update('pin', event.target.value.replace(/\D/g, ''))}/></label>
               <label><span>State</span><select value={draft.state} onChange={(event) => update('state', event.target.value)}>{regions.map((region) => <option key={region}>{region}</option>)}</select></label>
@@ -453,7 +390,7 @@ export function RequestWorkflow({ initialAuthority = '', initialRequest = '' }: 
           <fieldset className="form-fieldset">
             <legend>Request details</legend>
             <div className="fast-form">
-              <label><span>Is the applicant Below Poverty Line? *</span><div className="choice-row" role="radiogroup">{(['no', 'yes'] as const).map((item) => <label key={item}><input checked={draft.bpl === item} name="bpl" onChange={() => update('bpl', item)} type="radio"/>{item === 'yes' ? 'Yes' : 'No'}</label>)}</div></label>
+              <label><span>Is the applicant Below Poverty Line? *</span><div aria-label="Below Poverty Line" className="choice-row" role="radiogroup">{(['no', 'yes'] as const).map((item) => <label key={item}><input checked={draft.bpl === item} name="bpl" onChange={() => update('bpl', item)} type="radio"/>{item === 'yes' ? 'Yes' : 'No'}</label>)}</div></label>
               <label><span>Send records as</span><select value={draft.format} onChange={(event) => update('format', event.target.value)}><option>Electronic copy</option><option>Certified paper copy</option><option>Inspection of records</option></select></label>
               <label className="urgent-toggle"><input checked={draft.urgent} onChange={(event) => update('urgent', event.target.checked)} type="checkbox"/><span><b>Life or liberty</b><small>Use only for a genuine 48-hour matter</small></span></label>
             </div>
@@ -562,9 +499,8 @@ function CaseStatus({ record, onChangeDetails }: { record: StatusRecord; onChang
   const [actionStatus, setActionStatus] = useState('');
   const [linkedAppeal, setLinkedAppeal] = useState<StatusRecord | null>(null);
   const closed = record.due.startsWith('Closed');
-  const dueTimestamp = parseDue(record.due);
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const daysLeft = Number.isNaN(dueTimestamp) ? null : Math.max(0, Math.ceil((dueTimestamp - today.getTime()) / 86_400_000));
+  const daysLeft = daysRemaining(record.due);
+  const overdue = daysLeft !== null && daysLeft < 0;
   const isAppeal = record.kind === 'Appeal';
   const isPrimaryDemo = record.id === demoRequests[0].id || record.id === DEMO_REQUEST_ID || record.id === DEMO_APPEAL_ID;
   const dueLabel = isAppeal ? 'Appeal decision due' : closed ? 'Case disposition' : 'Statutory response due';
@@ -593,8 +529,8 @@ function CaseStatus({ record, onChangeDetails }: { record: StatusRecord; onChang
           <small>{isAppeal ? '45 days from first-appeal registration' : closed ? 'A prototype reply is on file' : 'Usual 30-day CPIO clock'}</small>
         </div>
         <div className="deadline-count">
-          <b>{closed ? '✓' : daysLeft ?? '—'}</b>
-          <span>{closed ? 'closed' : daysLeft === null ? 'date' : 'days left'}</span>
+          <b>{closed ? '✓' : daysLeft === null ? '—' : Math.abs(daysLeft)}</b>
+          <span>{closed ? 'closed' : daysLeft === null ? 'date' : overdue ? 'days overdue' : 'days left'}</span>
         </div>
       </div>
       {!isAppeal && record.status !== 'Routed' && linkedAppeal && (
@@ -602,7 +538,7 @@ function CaseStatus({ record, onChangeDetails }: { record: StatusRecord; onChang
           <div>
             <span>First appeal registered</span>
             <b>{linkedAppeal.id}</b>
-            <small>Decision due {linkedAppeal.due}{appealDays === null ? '' : ` · ${appealDays} days left`} · ₹0</small>
+            <small>Decision due {linkedAppeal.due}{appealDays === null ? '' : appealDays < 0 ? ` · ${Math.abs(appealDays)} days overdue` : ` · ${appealDays} days left`} · ₹0</small>
           </div>
           <a className="button-primary" href={`/status?registration=${encodeURIComponent(linkedAppeal.id)}&email=${encodeURIComponent(linkedAppeal.email || DEMO_EMAIL)}`}>View appeal</a>
         </div>
@@ -676,12 +612,7 @@ export function AppealWorkflow({ initialRegistration = '' }: { initialRegistrati
   const labels = ['Guidelines', 'Retrieve request', 'Appeal form', 'Registered'];
   const progressNow = step === 3 ? 1 : (step + 1) / 3;
   const formatDate = (date: Date) => new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }).format(date);
-  const dueDate = useMemo(() => {
-    if (!submittedAt) return null;
-    const due = new Date(submittedAt);
-    due.setDate(due.getDate() + 45);
-    return due;
-  }, [submittedAt]);
+  const dueDate = useMemo(() => (submittedAt ? appealDecisionDue(submittedAt) : null), [submittedAt]);
   const canContinue = [
     guidelinesAccepted,
     Boolean(registration.trim() && email.trim() && securityCode.trim()),
@@ -749,7 +680,7 @@ export function AppealWorkflow({ initialRegistration = '' }: { initialRegistrati
 
   const submitAppeal = () => {
     const now = new Date();
-    const due = new Date(now); due.setDate(due.getDate() + 45);
+    const due = appealDecisionDue(now);
     const canonical = registration.trim().toUpperCase() === DEMO_REQUEST_ID && email.trim().toLowerCase() === DEMO_EMAIL;
     const authorityCode = registration.split('/').find((part) => /^[A-Z]{2,8}$/.test(part) && part !== 'RTI') || 'DEMO';
     const appealId = canonical ? DEMO_APPEAL_ID : `RTI/${authorityCode}/A/${now.getFullYear()}/${String(now.getTime()).slice(-5)}`;
@@ -829,14 +760,6 @@ export function AppealWorkflow({ initialRegistration = '' }: { initialRegistrati
   );
 }
 
-function daysRemaining(due: string) {
-  if (due.startsWith('Closed')) return null;
-  const dueTimestamp = parseDue(due);
-  if (Number.isNaN(dueTimestamp)) return null;
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  return Math.max(0, Math.ceil((dueTimestamp - today.getTime()) / 86_400_000));
-}
-
 export function HistoryDashboard() {
   const [accessStage, setAccessStage] = useState(0);
   const [historyEmail, setHistoryEmail] = useState('');
@@ -875,7 +798,7 @@ export function HistoryDashboard() {
   const appealCount = allRecords.filter((item) => item.kind === 'Appeal' && !/closed/i.test(`${item.status} ${item.due}`)).length;
   const replyCount = allRecords.filter((item) => /reply received/i.test(item.status)).length;
   const upcoming = allRecords.filter((item) => !item.due.startsWith('Closed') && !Number.isNaN(parseDue(item.due))).sort((a, b) => parseDue(a.due) - parseDue(b.due))[0]?.due || '—';
-  if (accessStage === 0) return <div className="tool-surface compact-tool"><form className="lookup-form" onSubmit={(event) => { event.preventDefault(); verifyHistory(); }}><div className="service-form-intro"><span className="step-label">View history</span><h2>Verify the applicant.</h2><p>Enter the email used to file. Security code is RTI26. Requests and appeals with these details stay on this device for three years.</p></div><label><span>Email ID *</span><input required type="email" value={historyEmail} onChange={(event) => setHistoryEmail(event.target.value)} placeholder="aarav.demo@example.in"/></label><label><span>Mobile number</span><input inputMode="numeric" value={historyMobile} onChange={(event) => setHistoryMobile(event.target.value)} placeholder="10-digit mobile"/></label><label><span>Security code *</span><div className="captcha-row"><b>RTI26</b><input required value={historySecurity} onChange={(event) => setHistorySecurity(event.target.value)} placeholder="Enter RTI26"/></div></label>{historyError && <p className="form-error" role="alert">{historyError}</p>}<button className="button-primary" type="submit">View history</button><button className="text-button" onClick={() => { setHistoryEmail(DEMO_EMAIL); setHistoryMobile('9876543210'); setHistorySecurity(DEMO_SECURITY); setVerifiedEmail(DEMO_EMAIL); setHistoryError(''); setAccessStage(2); }} type="button">Open demonstration history</button></form></div>;
+  if (accessStage === 0) return <div className="tool-surface compact-tool"><form className="lookup-form" onSubmit={(event) => { event.preventDefault(); verifyHistory(); }}><div className="service-form-intro"><span className="step-label">View history</span><h2>Verify the applicant.</h2><p>Enter the email used to file. Security code is RTI26. Requests and appeals with these details stay on this device for three years.</p></div><label><span>Email ID *</span><input required type="email" value={historyEmail} onChange={(event) => setHistoryEmail(event.target.value)} placeholder="aarav.demo@example.in"/></label><label><span>Mobile number (optional)</span><input inputMode="numeric" value={historyMobile} onChange={(event) => setHistoryMobile(event.target.value)} placeholder="Not used to verify"/></label><label><span>Security code *</span><div className="captcha-row"><b>RTI26</b><input required value={historySecurity} onChange={(event) => setHistorySecurity(event.target.value)} placeholder="Enter RTI26"/></div></label>{historyError && <p className="form-error" role="alert">{historyError}</p>}<button className="button-primary" type="submit">View history</button><button className="text-button" onClick={() => { setHistoryEmail(DEMO_EMAIL); setHistoryMobile('9876543210'); setHistorySecurity(DEMO_SECURITY); setVerifiedEmail(DEMO_EMAIL); setHistoryError(''); setAccessStage(2); }} type="button">Open demonstration history</button></form></div>;
   return (
     <div className="dashboard-surface history-ledger">
       <div className="dashboard-head">
@@ -901,7 +824,7 @@ export function HistoryDashboard() {
             </div>
             <span className="list-status">{item.status}</span>
             <div className="list-due">
-              <small>{closed ? 'Closed' : left === null ? 'Next date' : `${left} days left`}</small>
+              <small>{closed ? 'Closed' : left === null ? 'Next date' : left < 0 ? `${Math.abs(left)} days overdue` : `${left} days left`}</small>
               <b>{item.due}</b>
             </div>
             <a href={`/status?registration=${encodeURIComponent(item.id)}&email=${encodeURIComponent(itemEmail)}`}>Open →</a>
@@ -947,7 +870,7 @@ export function PaymentReconciliation() {
           <span className="step-label">Payment reconciled</span>
           <h2>₹10 received. Number issued.</h2>
           <p>Do not pay again. Status uses this same registration number.</p>
-          <PaperKeep number={matchedRequest.id} numberLabel="Prototype registration number" dueLabel="Response due" due={matchedRequest.due || DEMO_DUE} dueHint="30 calendar days from registration" clock="30" clockUnit="days" />
+          <PaperKeep number={matchedRequest.id} numberLabel="Prototype registration number" dueLabel="Response due" due={matchedRequest.due || sampleClock.requestDue} dueHint="30 calendar days from registration" clock="30" clockUnit="days" />
           <dl className="receipt-summary">
             <div><dt>Amount</dt><dd>₹10 · UPI</dd></div>
             <div><dt>Transaction</dt><dd>{matchedRequest.paymentId || transaction}</dd></div>
@@ -993,5 +916,5 @@ export function FeedbackForm() {
 
 export function FaqList() {
   const [open, setOpen] = useState(0);
-  return <div className="faq-list">{faqs.map(([question, answer], index) => { const answerId = `faq-answer-${index}`; return <article className={open === index ? 'open' : ''} key={question}><button aria-controls={answerId} aria-expanded={open === index} onClick={() => setOpen(open === index ? -1 : index)} type="button"><span>{question}</span><i aria-hidden="true">{open === index ? '−' : '+'}</i></button>{open === index && <p id={answerId}>{answer}</p>}</article>; })}</div>;
+  return <div className="faq-list">{faqs.map(([question, answer], index) => { const answerId = `faq-answer-${index}`; return <article className={open === index ? 'open' : ''} key={question}><button aria-controls={answerId} aria-expanded={open === index} onClick={() => setOpen(open === index ? -1 : index)} type="button"><span>{question}</span><i aria-hidden="true">{open === index ? '−' : '+'}</i></button><p hidden={open !== index} id={answerId}>{answer}</p></article>; })}</div>;
 }

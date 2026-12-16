@@ -11,6 +11,7 @@
     "vercel-build": "next build",
     "start": "vinext start",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next --ignore-pattern audit",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
     "audit:rti-online": "npm --prefix audit/rti-online run capture --"
   },
   "dependencies": {

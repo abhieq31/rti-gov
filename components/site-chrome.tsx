@@ -17,10 +17,10 @@ export function SiteHeader() {
     <>
       <a className="skip-link" href="#main">Skip to main content</a>
       <div className="india-tricolour" aria-hidden="true"><i /><i /><i /></div>
-      <div className="concept-band">
+      <div className="concept-band" role="note">
         <div>
-          <b>Independent redesign prototype</b>
-          <span>Not the official RTI Online portal. Synthetic data only.</span>
+          <b>Unofficial concept</b>
+          <span>Not a Government of India service. Nothing is filed or charged.</span>
           <GovUtilityTools />
         </div>
       </div>
