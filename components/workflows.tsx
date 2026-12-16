@@ -2,19 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { appealDecisionDue, daysRemaining, DEMO_APPEAL_ID, DEMO_EMAIL, DEMO_PAYMENT_ID, DEMO_REQUEST_ID, DEMO_SECURITY, demoTimeline, parseDue, statutoryDue, suggestAuthorityCode } from '@/lib/rti';
-import { authorities, centralAuthorities, centralMinistries, demoRequests, disclosures, faqs } from './portal-data';
+import { authorities, centralAuthorities, centralMinistries, createDemoAppeal, createDemoRequests, disclosures, faqs } from './portal-data';
 
-const sampleClock = demoTimeline();
-const demoAppeal: StatusRecord = {
-  id: DEMO_APPEAL_ID,
-  subject: 'First appeal: Inspection report for Anand Vihar railway station',
-  authority: 'Railway Board',
-  status: 'Appeal registered',
-  due: sampleClock.primaryAppealDue,
-  filed: sampleClock.primaryAppealFiled,
-  kind: 'Appeal',
-  email: DEMO_EMAIL,
-};
+function sampleCases() {
+  const clock = demoTimeline();
+  return { requests: createDemoRequests(clock), appeal: createDemoAppeal(clock) };
+}
 
 function readStored<T>(key: string): T | null {
   try {
@@ -318,7 +311,7 @@ export function RequestWorkflow({ initialAuthority = '', initialRequest = '' }: 
     const paymentId = bplExempt ? 'BPL' : canonicalDemo ? DEMO_PAYMENT_ID : `RTIDEMO${String(now.getTime()).slice(-9)}`;
     const subject = draft.request.trim().replace(/\s+/g, ' ');
     const saved = {
-      ...demoRequests[0],
+      ...sampleCases().requests[0],
       id,
       subject: subject.length > 220 ? `${subject.slice(0, 217).replace(/\s+\S*$/, '')}…` : subject,
       authority: selectedAuthority.name,
@@ -436,12 +429,14 @@ function matchKnownRecord(id: string, mail: string): StatusRecord | null {
   const saved = [readStored<StatusRecord>('rti-gov-demo-request'), readStored<StatusRecord>('rti-gov-demo-appeal')]
     .find((item) => item?.id.toUpperCase() === normalizedId && item.email?.toLowerCase() === normalizedEmail);
   if (saved) return saved;
-  const demoRecord = [...demoRequests, demoAppeal].find((item) => item.id === normalizedId);
+  const { requests, appeal } = sampleCases();
+  const demoRecord = [...requests, appeal].find((item) => item.id === normalizedId);
   if (demoRecord && normalizedEmail === DEMO_EMAIL) return demoRecord;
   return null;
 }
 
 export function StatusLookup({ initialRegistration = '', initialEmail = '' }: { initialRegistration?: string; initialEmail?: string }) {
+  const { requests: demoRequests, appeal: demoAppeal } = sampleCases();
   const knownRecords = [...demoRequests, demoAppeal];
   const linkedDemo = knownRecords.find((item) => item.id === initialRegistration.trim().toUpperCase())
     && initialEmail.trim().toLowerCase() === DEMO_EMAIL
@@ -502,7 +497,7 @@ function CaseStatus({ record, onChangeDetails }: { record: StatusRecord; onChang
   const daysLeft = daysRemaining(record.due);
   const overdue = daysLeft !== null && daysLeft < 0;
   const isAppeal = record.kind === 'Appeal';
-  const isPrimaryDemo = record.id === demoRequests[0].id || record.id === DEMO_REQUEST_ID || record.id === DEMO_APPEAL_ID;
+  const isPrimaryDemo = record.id === DEMO_REQUEST_ID || record.id === DEMO_APPEAL_ID;
   const dueLabel = isAppeal ? 'Appeal decision due' : closed ? 'Case disposition' : 'Statutory response due';
   const appealDays = linkedAppeal ? daysRemaining(linkedAppeal.due) : null;
   useEffect(() => {
@@ -652,7 +647,7 @@ export function AppealWorkflow({ initialRegistration = '' }: { initialRegistrati
     if (securityCode.trim().toUpperCase() !== 'RTI26') { setLookupError('Enter the demonstration security code RTI26.'); return; }
     const normalizedId = registration.trim().toUpperCase();
     const normalizedEmail = email.trim().toLowerCase();
-    const demoRecord = demoRequests.find((item) => item.kind === 'Request' && item.id === normalizedId);
+    const demoRecord = sampleCases().requests.find((item) => item.kind === 'Request' && item.id === normalizedId);
     const localRecord = readStored<StatusRecord>('rti-gov-demo-request');
     const localMatch = localRecord?.id.toUpperCase() === normalizedId && localRecord.email?.toLowerCase() === normalizedEmail;
     if (localMatch && localRecord?.status === 'Routed') {
@@ -789,6 +784,7 @@ export function HistoryDashboard() {
     }
     setLocalRecords(stored); setVerifiedEmail(normalizedEmail); setHistoryError(''); setAccessStage(2);
   };
+  const demoRequests = sampleCases().requests;
   const eligibleRecords = verifiedEmail === DEMO_EMAIL
     ? [...localRecords, ...demoRequests]
     : localRecords.filter((item) => item.email?.toLowerCase() === verifiedEmail);
@@ -847,7 +843,7 @@ export function PaymentReconciliation() {
   const [email, setEmail] = useState('');
   const [security, setSecurity] = useState('');
   const [result, setResult] = useState<'idle' | 'found' | 'missing'>('idle');
-  const demoPaymentRecord: StatusRecord & { paymentId: string } = { ...demoRequests[0], paymentId: DEMO_PAYMENT_ID };
+  const demoPaymentRecord: StatusRecord & { paymentId: string } = { ...sampleCases().requests[0], paymentId: DEMO_PAYMENT_ID };
   const [matchedRequest, setMatchedRequest] = useState<StatusRecord & { paymentId?: string }>(demoPaymentRecord);
   const check = () => {
     if (security.trim().toUpperCase() !== DEMO_SECURITY) { setResult('missing'); return; }
@@ -870,7 +866,7 @@ export function PaymentReconciliation() {
           <span className="step-label">Payment reconciled</span>
           <h2>₹10 received. Number issued.</h2>
           <p>Do not pay again. Status uses this same registration number.</p>
-          <PaperKeep number={matchedRequest.id} numberLabel="Prototype registration number" dueLabel="Response due" due={matchedRequest.due || sampleClock.requestDue} dueHint="30 calendar days from registration" clock="30" clockUnit="days" />
+          <PaperKeep number={matchedRequest.id} numberLabel="Prototype registration number" dueLabel="Response due" due={matchedRequest.due} dueHint="30 calendar days from registration" clock="30" clockUnit="days" />
           <dl className="receipt-summary">
             <div><dt>Amount</dt><dd>₹10 · UPI</dd></div>
             <div><dt>Transaction</dt><dd>{matchedRequest.paymentId || transaction}</dd></div>
