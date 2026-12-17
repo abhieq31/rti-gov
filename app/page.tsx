@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { PageShell } from '@/components/site-chrome';
-import { CitizenStart } from '@/components/workflows';
+import { CitizenStart } from '@/components/citizen-start';
 
 const nextActions = [
   ['01', 'Track a request', '/status', 'Status, reply and days remaining.'],

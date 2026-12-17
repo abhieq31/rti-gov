@@ -1,3 +1,5 @@
+import { DEMO_APPEAL_ID, DEMO_EMAIL, DEMO_REQUEST_ID, demoTimeline, type DemoTimeline } from '@/lib/rti';
+
 export const authorities = [
   { name: 'Railway Board', code: 'MORLY', ministry: 'Ministry of Railways', level: 'Central', topics: 'Stations, safety, projects, policy and Railway Board records', route: 'File online here' },
   { name: 'Northern Railway', code: 'NR', ministry: 'Ministry of Railways', level: 'Central', topics: 'Zonal railway operations, stations and works in the northern region', route: 'File online here' },
@@ -88,8 +90,35 @@ export const faqs = [
   ['How long are cases visible online?', 'View Status and View History retain online request and first-appeal cases for three years.'],
 ] as const;
 
-export const demoRequests = [
-  { id: 'RTI/MORLY/2026/804271', subject: 'Inspection report for Anand Vihar railway station', authority: 'Railway Board', status: 'With CPIO', due: '21 Sep 2026', filed: '22 Aug 2026', kind: 'Request', email: 'aarav.demo@example.in' },
-  { id: 'RTI/EPFO/2026/792184', subject: 'Regional office inspection circulars', authority: 'Employees’ Provident Fund Organisation', status: 'Reply received', due: 'Closed 14 Aug 2026', kind: 'Request' },
-  { id: 'RTI/MORTH/A/2026/10842', subject: 'First appeal: highway tender evaluation', authority: 'Ministry of Road Transport & Highways', status: 'Appeal in review', due: '5 Sep 2026', kind: 'Appeal' },
-];
+export type DemoCase = {
+  id: string;
+  subject: string;
+  authority: string;
+  status: string;
+  due: string;
+  filed?: string;
+  kind: 'Request' | 'Appeal';
+  email?: string;
+};
+
+/** Call on each render. A module-level clock would freeze at build time and disagree with the browser later. */
+export function createDemoRequests(clock: DemoTimeline = demoTimeline()): DemoCase[] {
+  return [
+    { id: DEMO_REQUEST_ID, subject: 'Inspection report for Anand Vihar railway station', authority: 'Railway Board', status: 'With CPIO', due: clock.requestDue, filed: clock.requestFiled, kind: 'Request', email: DEMO_EMAIL },
+    { id: 'RTI/EPFO/2026/792184', subject: 'Regional office inspection circulars', authority: 'Employees’ Provident Fund Organisation', status: 'Reply received', due: clock.closedDue, kind: 'Request' },
+    { id: 'RTI/MORTH/A/2026/10842', subject: 'First appeal: highway tender evaluation', authority: 'Ministry of Road Transport & Highways', status: 'Appeal in review', due: clock.otherAppealDue, kind: 'Appeal' },
+  ];
+}
+
+export function createDemoAppeal(clock: DemoTimeline = demoTimeline()): DemoCase {
+  return {
+    id: DEMO_APPEAL_ID,
+    subject: 'First appeal: Inspection report for Anand Vihar railway station',
+    authority: 'Railway Board',
+    status: 'Appeal registered',
+    due: clock.primaryAppealDue,
+    filed: clock.primaryAppealFiled,
+    kind: 'Appeal',
+    email: DEMO_EMAIL,
+  };
+}

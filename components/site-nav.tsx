@@ -67,7 +67,7 @@ export function SiteNav({
         <Link aria-current={isCurrent(pathname, '/login') ? 'page' : undefined} className="gov-login" href="/login">Login</Link>
       </nav>
       <div className="gov-mobile-bar">
-        <span>Citizen services</span>
+        <span>Unofficial concept</span>
         <button aria-controls={drawerId} aria-expanded={open} className="gov-menu-toggle" onClick={() => setOpen(true)} ref={menuRef} type="button">
           Menu <span aria-hidden="true">☰</span>
         </button>
